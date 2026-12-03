@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.codemaster.ui.auth.SignInActivity
 import com.example.codemaster.ui.stages.StageSelectionScreen
 import com.example.codemaster.ui.theme.CodeMasterTheme
 import com.example.codemaster.ui.variables.VariablesStageActivity
@@ -13,13 +14,21 @@ import com.example.codemaster.ui.variables.VariablesStageActivity
  * Main entry activity hosting the Code Master Stage Selection screen.
  */
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val playerName = intent.getStringExtra(EXTRA_PLAYER_NAME)
         setContent {
             CodeMasterTheme(dynamicColor = false) {
                 StageSelectionScreen(
-                    onBackClick = { finish() },
+                    playerName = playerName,
+                    onBackClick = {
+                        val intent = Intent(this, SignInActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        }
+                        startActivity(intent)
+                    },
                     onStageSelected = { stage ->
                         if (stage.id == 1) {
                             startActivity(Intent(this, VariablesStageActivity::class.java))
@@ -28,5 +37,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_PLAYER_NAME = "extra_player_name"
     }
 }

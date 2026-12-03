@@ -60,6 +60,7 @@ private val StarYellow = Color(0xFFFFC107)
 @Composable
 fun StageSelectionScreen(
     stages: List<Stage> = defaultStages(),
+    playerName: String? = null,
     onBackClick: () -> Unit = {},
     onStageSelected: ((Stage) -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -87,6 +88,26 @@ fun StageSelectionScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             )
+
+            if (!playerName.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = HeaderBackground,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 4.dp)
+                        .border(1.dp, HeaderBorder, RoundedCornerShape(50))
+                ) {
+                    Text(
+                        text = "Welcome, $playerName!",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = NavyText
+                        ),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
