@@ -61,6 +61,7 @@ private val StarYellow = Color(0xFFFFC107)
 fun StageSelectionScreen(
     stages: List<Stage> = defaultStages(),
     onBackClick: () -> Unit = {},
+    onStageSelected: ((Stage) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -97,14 +98,18 @@ fun StageSelectionScreen(
                 StageMapSection(
                     stages = stages,
                     onStageClick = { stage ->
-                        val message = if (stage.isUnlocked) {
-                            "${stage.title} selected!"
+                        if (stage.id == 1 && onStageSelected != null) {
+                            onStageSelected(stage)
                         } else {
-                            "Complete previous stages to unlock ${stage.title}."
-                        }
-                        coroutineScope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(message)
+                            val message = if (stage.isUnlocked) {
+                                "${stage.title} selected!"
+                            } else {
+                                "Complete previous stages to unlock ${stage.title}."
+                            }
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(message)
+                            }
                         }
                     }
                 )
