@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.codemaster.data.local.AuthSessionStore
 import com.example.codemaster.ui.auth.SignInActivity
 import com.example.codemaster.ui.stages.StageSelectionScreen
 import com.example.codemaster.ui.theme.CodeMasterTheme
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
                 StageSelectionScreen(
                     playerName = playerName,
                     onBackClick = {
+                        AuthSessionStore(this).clearActiveSession()
                         val intent = Intent(this, SignInActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                         }

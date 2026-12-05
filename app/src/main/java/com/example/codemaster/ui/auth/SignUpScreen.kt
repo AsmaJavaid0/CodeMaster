@@ -26,10 +26,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -40,42 +39,63 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.codemaster.data.repository.AuthenticatedUser
 import com.example.codemaster.ui.stages.CodeSymbolBadge
 import com.example.codemaster.ui.stages.GameControllerIllustration
 import com.example.codemaster.ui.stages.StarDecoration
 import com.example.codemaster.ui.theme.CodeMasterTheme
 
 /**
- * Frontend Sign Up screen styled to match Code Master's flat-2D playful UI.
+ * Stateful Sign Up screen connected to [SignUpViewModel] and Room SQLite registration.
  */
 @Composable
 fun SignUpScreen(
-    onSignUpSuccess: (displayName: String) -> Unit = {},
+    viewModel: SignUpViewModel,
+    onSignUpSuccess: (AuthenticatedUser) -> Unit,
+    onNavigateToSignIn: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(uiState.authenticatedUser) {
+        val user = uiState.authenticatedUser
+        if (user != null) {
+            viewModel.consumeAuthenticatedUser()
+            onSignUpSuccess(user)
+        }
+    }
+
+    SignUpContent(
+        uiState = uiState,
+        onDisplayNameChange = viewModel::onDisplayNameChange,
+        onEmailChange = viewModel::onEmailChange,
+        onPasswordChange = viewModel::onPasswordChange,
+        onConfirmPasswordChange = viewModel::onConfirmPasswordChange,
+        onTogglePasswordVisibility = viewModel::onTogglePasswordVisibility,
+        onToggleConfirmPasswordVisibility = viewModel::onToggleConfirmPasswordVisibility,
+        onSubmitSignUp = viewModel::submitSignUp,
+        onNavigateToSignIn = onNavigateToSignIn,
+        modifier = modifier
+    )
+}
+
+/**
+ * Stateless Sign Up layout for clean rendering and Android Studio previews.
+ */
+@Composable
+fun SignUpContent(
+    uiState: SignUpUiState,
+    onDisplayNameChange: (String) -> Unit = {},
+    onEmailChange: (String) -> Unit = {},
+    onPasswordChange: (String) -> Unit = {},
+    onConfirmPasswordChange: (String) -> Unit = {},
+    onTogglePasswordVisibility: () -> Unit = {},
+    onToggleConfirmPasswordVisibility: () -> Unit = {},
+    onSubmitSignUp: () -> Unit = {},
     onNavigateToSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var uiState by remember { mutableStateOf(SignUpUiState()) }
     val focusManager = LocalFocusManager.current
-
-    fun submitSignUp() {
-        focusManager.clearFocus()
-        val nameError = AuthValidators.validateDisplayName(uiState.displayName)
-        val emailError = AuthValidators.validateEmail(uiState.email)
-        val passwordError = AuthValidators.validateSignUpPassword(uiState.password)
-        val confirmError = AuthValidators.validateConfirmPassword(
-            password = uiState.password,
-            confirmPassword = uiState.confirmPassword
-        )
-        uiState = uiState.copy(
-            displayNameError = nameError,
-            emailError = emailError,
-            passwordError = passwordError,
-            confirmPasswordError = confirmError
-        )
-        if (nameError == null && emailError == null && passwordError == null && confirmError == null) {
-            onSignUpSuccess(uiState.displayName.trim())
-        }
-    }
 
     Scaffold(
         containerColor = Color.White,
@@ -103,6 +123,7 @@ fun SignUpScreen(
                 ) {
                     IconButton(
                         onClick = onNavigateToSignIn,
+                        enabled = !uiState.isLoading,
                         modifier = Modifier
                             .size(42.dp)
                             .background(AuthCardBg, CircleShape)
@@ -126,15 +147,19 @@ fun SignUpScreen(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 AuthFormCard {
+                    if (uiState.authError != null) {
+                        AuthErrorBanner(message = uiState.authError)
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     AuthTextField(
                         value = uiState.displayName,
-                        onValueChange = { updated ->
-                            uiState = uiState.copy(displayName = updated, displayNameError = null)
-                        },
+                        onValueChange = onDisplayNameChange,
                         label = "Full Name",
                         placeholder = "e.g. Sara Ali",
                         leadingIcon = Icons.Rounded.Person,
                         errorMessage = uiState.displayNameError,
+                        enabled = !uiState.isLoading,
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words,
                             keyboardType = KeyboardType.Text,
@@ -149,13 +174,12 @@ fun SignUpScreen(
 
                     AuthTextField(
                         value = uiState.email,
-                        onValueChange = { updated ->
-                            uiState = uiState.copy(email = updated, emailError = null)
-                        },
+                        onValueChange = onEmailChange,
                         label = "Email",
                         placeholder = "you@example.com",
                         leadingIcon = Icons.Rounded.Email,
                         errorMessage = uiState.emailError,
+                        enabled = !uiState.isLoading,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next
@@ -169,21 +193,14 @@ fun SignUpScreen(
 
                     AuthPasswordField(
                         value = uiState.password,
-                        onValueChange = { updated ->
-                            uiState = uiState.copy(
-                                password = updated,
-                                passwordError = null,
-                                confirmPasswordError = null
-                            )
-                        },
+                        onValueChange = onPasswordChange,
                         label = "Password",
                         placeholder = "Create a password",
                         isPasswordVisible = uiState.isPasswordVisible,
-                        onTogglePasswordVisibility = {
-                            uiState = uiState.copy(isPasswordVisible = !uiState.isPasswordVisible)
-                        },
+                        onTogglePasswordVisibility = onTogglePasswordVisibility,
                         errorMessage = uiState.passwordError,
                         helperText = "At least 6 characters",
+                        enabled = !uiState.isLoading,
                         imeAction = ImeAction.Next,
                         keyboardActions = KeyboardActions(
                             onNext = { focusManager.moveFocus(FocusDirection.Down) }
@@ -194,21 +211,19 @@ fun SignUpScreen(
 
                     AuthPasswordField(
                         value = uiState.confirmPassword,
-                        onValueChange = { updated ->
-                            uiState = uiState.copy(confirmPassword = updated, confirmPasswordError = null)
-                        },
+                        onValueChange = onConfirmPasswordChange,
                         label = "Confirm Password",
                         placeholder = "Re-enter your password",
                         isPasswordVisible = uiState.isConfirmPasswordVisible,
-                        onTogglePasswordVisibility = {
-                            uiState = uiState.copy(
-                                isConfirmPasswordVisible = !uiState.isConfirmPasswordVisible
-                            )
-                        },
+                        onTogglePasswordVisibility = onToggleConfirmPasswordVisibility,
                         errorMessage = uiState.confirmPasswordError,
+                        enabled = !uiState.isLoading,
                         imeAction = ImeAction.Done,
                         keyboardActions = KeyboardActions(
-                            onDone = { submitSignUp() }
+                            onDone = {
+                                focusManager.clearFocus()
+                                onSubmitSignUp()
+                            }
                         )
                     )
 
@@ -216,7 +231,11 @@ fun SignUpScreen(
 
                     AuthPrimaryButton(
                         text = "Sign Up",
-                        onClick = { submitSignUp() }
+                        isLoading = uiState.isLoading,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSubmitSignUp()
+                        }
                     )
                 }
 
@@ -225,7 +244,9 @@ fun SignUpScreen(
                 AuthSwitchPrompt(
                     promptText = "Already have an account?",
                     actionText = "Sign In",
-                    onActionClick = onNavigateToSignIn
+                    onActionClick = {
+                        if (!uiState.isLoading) onNavigateToSignIn()
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -249,6 +270,6 @@ fun SignUpScreen(
 @Composable
 private fun SignUpScreenPreview() {
     CodeMasterTheme(dynamicColor = false) {
-        SignUpScreen()
+        SignUpContent(uiState = SignUpUiState())
     }
 }

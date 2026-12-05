@@ -23,11 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -227,12 +229,14 @@ fun AuthTextField(
     errorMessage: String?,
     keyboardOptions: KeyboardOptions,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
+            enabled = enabled,
             singleLine = true,
             label = { Text(text = label) },
             placeholder = { Text(text = placeholder, color = AuthMutedText.copy(alpha = 0.7f)) },
@@ -291,12 +295,14 @@ fun AuthPasswordField(
     helperText: String? = null,
     imeAction: ImeAction = ImeAction.Done,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
+            enabled = enabled,
             singleLine = true,
             label = { Text(text = label) },
             placeholder = { Text(text = placeholder, color = AuthMutedText.copy(alpha = 0.7f)) },
@@ -371,20 +377,62 @@ fun AuthPasswordField(
 }
 
 /**
+ * Inline error banner for backend authentication or registration failures.
+ */
+@Composable
+fun AuthErrorBanner(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFFFEFEF),
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, AuthErrorRed.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = AuthErrorRed,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = AuthNavyText,
+                    fontWeight = FontWeight.SemiBold
+                )
+            )
+        }
+    }
+}
+
+/**
  * Primary action button for Sign In and Sign Up forms.
  */
 @Composable
 fun AuthPrimaryButton(
     text: String,
     onClick: () -> Unit,
+    isLoading: Boolean = false,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Button(
         onClick = onClick,
+        enabled = enabled && !isLoading,
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = AuthPrimaryBlue,
-            contentColor = Color.White
+            contentColor = Color.White,
+            disabledContainerColor = AuthPrimaryBlue.copy(alpha = 0.6f),
+            disabledContentColor = Color.White
         ),
         contentPadding = PaddingValues(vertical = 15.dp),
         modifier = modifier
@@ -396,11 +444,19 @@ fun AuthPrimaryButton(
                 spotColor = Color(0x334A90E2)
             )
     ) {
-        Text(
-            text = text,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 16.sp
-        )
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(22.dp)
+            )
+        } else {
+            Text(
+                text = text,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 16.sp
+            )
+        }
     }
 }
 

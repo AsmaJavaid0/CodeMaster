@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,6 +31,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.codemaster.data.repository.AuthResult
+import com.example.codemaster.data.repository.AuthenticatedUser
 import com.example.codemaster.ui.stages.CodeSymbolBadge
 import com.example.codemaster.ui.stages.GameControllerIllustration
 import com.example.codemaster.ui.stages.StarDecoration
@@ -55,33 +58,81 @@ import com.example.codemaster.ui.theme.CodeMasterTheme
 import kotlinx.coroutines.launch
 
 /**
- * Frontend Sign In screen styled to match Code Master's flat-2D playful UI.
+ * Stateful Sign In screen connected to [SignInViewModel] and Room SQLite authentication.
  */
 @Composable
 fun SignInScreen(
-    onSignInSuccess: (playerName: String) -> Unit = {},
+    viewModel: SignInViewModel,
+    onSignInSuccess: (user: AuthenticatedUser, rememberMe: Boolean) -> Unit,
+    onNavigateToSignUp: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    var showForgotPasswordDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.authenticatedUser) {
+        val user = uiState.authenticatedUser
+        if (user != null) {
+            viewModel.consumeAuthenticatedUser()
+            onSignInSuccess(user, uiState.rememberMe)
+        }
+    }
+
+    SignInContent(
+        uiState = uiState,
+        snackbarHostState = snackbarHostState,
+        onEmailChange = viewModel::onEmailChange,
+        onPasswordChange = viewModel::onPasswordChange,
+        onTogglePasswordVisibility = viewModel::onTogglePasswordVisibility,
+        onRememberMeChange = viewModel::onRememberMeChange,
+        onSubmitSignIn = viewModel::submitSignIn,
+        onForgotPasswordClick = { showForgotPasswordDialog = true },
+        onNavigateToSignUp = onNavigateToSignUp,
+        modifier = modifier
+    )
+
+    if (showForgotPasswordDialog) {
+        ForgotPasswordDialog(
+            initialEmail = uiState.email,
+            onDismiss = { showForgotPasswordDialog = false },
+            onResetPassword = { email, newPassword, onError ->
+                viewModel.resetPassword(email, newPassword) { result ->
+                    when (result) {
+                        is AuthResult.Success -> {
+                            showForgotPasswordDialog = false
+                            viewModel.onEmailChange(email)
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar("Password updated for $email. Please sign in.")
+                            }
+                        }
+                        is AuthResult.Error -> onError(result.message)
+                    }
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Stateless Sign In layout for clean rendering and Android Studio previews.
+ */
+@Composable
+fun SignInContent(
+    uiState: SignInUiState,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    onEmailChange: (String) -> Unit = {},
+    onPasswordChange: (String) -> Unit = {},
+    onTogglePasswordVisibility: () -> Unit = {},
+    onRememberMeChange: (Boolean) -> Unit = {},
+    onSubmitSignIn: () -> Unit = {},
+    onForgotPasswordClick: () -> Unit = {},
     onNavigateToSignUp: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var uiState by remember { mutableStateOf(SignInUiState()) }
-    var showForgotPasswordDialog by remember { mutableStateOf(false) }
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-
-    fun submitSignIn() {
-        focusManager.clearFocus()
-        val emailError = AuthValidators.validateEmail(uiState.email)
-        val passwordError = AuthValidators.validateSignInPassword(uiState.password)
-        uiState = uiState.copy(
-            emailError = emailError,
-            passwordError = passwordError
-        )
-        if (emailError == null && passwordError == null) {
-            onSignInSuccess(AuthValidators.displayNameFromEmail(uiState.email))
-        }
-    }
 
     Scaffold(
         containerColor = Color.White,
@@ -114,15 +165,19 @@ fun SignInScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 AuthFormCard {
+                    if (uiState.authError != null) {
+                        AuthErrorBanner(message = uiState.authError)
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+
                     AuthTextField(
                         value = uiState.email,
-                        onValueChange = { updated ->
-                            uiState = uiState.copy(email = updated, emailError = null)
-                        },
+                        onValueChange = onEmailChange,
                         label = "Email",
                         placeholder = "you@example.com",
                         leadingIcon = Icons.Rounded.Email,
                         errorMessage = uiState.emailError,
+                        enabled = !uiState.isLoading,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next
@@ -136,19 +191,19 @@ fun SignInScreen(
 
                     AuthPasswordField(
                         value = uiState.password,
-                        onValueChange = { updated ->
-                            uiState = uiState.copy(password = updated, passwordError = null)
-                        },
+                        onValueChange = onPasswordChange,
                         label = "Password",
                         placeholder = "Enter your password",
                         isPasswordVisible = uiState.isPasswordVisible,
-                        onTogglePasswordVisibility = {
-                            uiState = uiState.copy(isPasswordVisible = !uiState.isPasswordVisible)
-                        },
+                        onTogglePasswordVisibility = onTogglePasswordVisibility,
                         errorMessage = uiState.passwordError,
+                        enabled = !uiState.isLoading,
                         imeAction = ImeAction.Done,
                         keyboardActions = KeyboardActions(
-                            onDone = { submitSignIn() }
+                            onDone = {
+                                focusManager.clearFocus()
+                                onSubmitSignIn()
+                            }
                         )
                     )
 
@@ -163,16 +218,15 @@ fun SignInScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    uiState = uiState.copy(rememberMe = !uiState.rememberMe)
+                                .clickable(enabled = !uiState.isLoading) {
+                                    onRememberMeChange(!uiState.rememberMe)
                                 }
                                 .padding(end = 8.dp)
                         ) {
                             Checkbox(
                                 checked = uiState.rememberMe,
-                                onCheckedChange = { checked ->
-                                    uiState = uiState.copy(rememberMe = checked)
-                                },
+                                onCheckedChange = onRememberMeChange,
+                                enabled = !uiState.isLoading,
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = AuthPrimaryBlue,
                                     uncheckedColor = AuthMutedText
@@ -187,7 +241,10 @@ fun SignInScreen(
                             )
                         }
 
-                        TextButton(onClick = { showForgotPasswordDialog = true }) {
+                        TextButton(
+                            onClick = onForgotPasswordClick,
+                            enabled = !uiState.isLoading
+                        ) {
                             Text(
                                 text = "Forgot password?",
                                 style = MaterialTheme.typography.bodySmall.copy(
@@ -202,7 +259,11 @@ fun SignInScreen(
 
                     AuthPrimaryButton(
                         text = "Sign In",
-                        onClick = { submitSignIn() }
+                        isLoading = uiState.isLoading,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onSubmitSignIn()
+                        }
                     )
                 }
 
@@ -211,7 +272,9 @@ fun SignInScreen(
                 AuthSwitchPrompt(
                     promptText = "Don't have an account?",
                     actionText = "Sign Up",
-                    onActionClick = onNavigateToSignUp
+                    onActionClick = {
+                        if (!uiState.isLoading) onNavigateToSignUp()
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -227,33 +290,41 @@ fun SignInScreen(
             }
         }
     }
-
-    if (showForgotPasswordDialog) {
-        ForgotPasswordDialog(
-            initialEmail = uiState.email,
-            onDismiss = { showForgotPasswordDialog = false },
-            onSendReset = { email ->
-                showForgotPasswordDialog = false
-                coroutineScope.launch {
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    snackbarHostState.showSnackbar("Reset instructions preview sent to $email")
-                }
-            }
-        )
-    }
 }
 
 @Composable
 private fun ForgotPasswordDialog(
     initialEmail: String,
     onDismiss: () -> Unit,
-    onSendReset: (String) -> Unit
+    onResetPassword: (email: String, newPassword: String, onError: (String) -> Unit) -> Unit
 ) {
     var resetEmail by remember { mutableStateOf(initialEmail) }
+    var newPassword by remember { mutableStateOf("") }
+    var isPasswordVisible by remember { mutableStateOf(false) }
     var resetEmailError by remember { mutableStateOf<String?>(null) }
+    var newPasswordError by remember { mutableStateOf<String?>(null) }
+    var backendError by remember { mutableStateOf<String?>(null) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+
+    fun submitReset() {
+        val emailErr = AuthValidators.validateEmail(resetEmail)
+        val passErr = AuthValidators.validateSignUpPassword(newPassword)
+        resetEmailError = emailErr
+        newPasswordError = passErr
+        backendError = null
+
+        if (emailErr == null && passErr == null && !isSubmitting) {
+            isSubmitting = true
+            onResetPassword(resetEmail.trim(), newPassword) { err ->
+                isSubmitting = false
+                backendError = err
+            }
+        }
+    }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         containerColor = Color.White,
         title = {
             Text(
@@ -265,58 +336,68 @@ private fun ForgotPasswordDialog(
         text = {
             Column {
                 Text(
-                    text = "Enter your email address and we'll preview a password reset prompt.",
+                    text = "Enter your account email and choose a new password.",
                     style = MaterialTheme.typography.bodyMedium.copy(color = AuthMutedText)
                 )
+                if (backendError != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AuthErrorBanner(message = backendError.orEmpty())
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 AuthTextField(
                     value = resetEmail,
                     onValueChange = { updated ->
                         resetEmail = updated
                         resetEmailError = null
+                        backendError = null
                     },
                     label = "Email",
                     placeholder = "you@example.com",
                     leadingIcon = Icons.Rounded.Email,
                     errorMessage = resetEmailError,
+                    enabled = !isSubmitting,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Done
+                        imeAction = ImeAction.Next
                     ),
                     keyboardActions = KeyboardActions(
-                        onDone = {
-                            val error = AuthValidators.validateEmail(resetEmail)
-                            if (error != null) {
-                                resetEmailError = error
-                            } else {
-                                onSendReset(resetEmail.trim())
-                            }
-                        }
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
                     )
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                AuthPasswordField(
+                    value = newPassword,
+                    onValueChange = { updated ->
+                        newPassword = updated
+                        newPasswordError = null
+                        backendError = null
+                    },
+                    label = "New Password",
+                    placeholder = "At least 6 characters",
+                    isPasswordVisible = isPasswordVisible,
+                    onTogglePasswordVisibility = { isPasswordVisible = !isPasswordVisible },
+                    errorMessage = newPasswordError,
+                    enabled = !isSubmitting,
+                    imeAction = ImeAction.Done,
+                    keyboardActions = KeyboardActions(onDone = { submitReset() })
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = {
-                    val error = AuthValidators.validateEmail(resetEmail)
-                    if (error != null) {
-                        resetEmailError = error
-                    } else {
-                        onSendReset(resetEmail.trim())
-                    }
-                },
+                onClick = { submitReset() },
+                enabled = !isSubmitting,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AuthPrimaryBlue,
                     contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text(text = "Send Link", fontWeight = FontWeight.Bold)
+                Text(text = if (isSubmitting) "Updating..." else "Update", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
                 Text(text = "Cancel", color = AuthMutedText)
             }
         }
@@ -327,6 +408,6 @@ private fun ForgotPasswordDialog(
 @Composable
 private fun SignInScreenPreview() {
     CodeMasterTheme(dynamicColor = false) {
-        SignInScreen()
+        SignInContent(uiState = SignInUiState())
     }
 }
