@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.example.codemaster.ui.auth.SignInActivity
+import com.example.codemaster.ui.conditionals.ConditionalsStageActivity
 import com.example.codemaster.ui.stages.StageSelectionScreen
 import com.example.codemaster.ui.theme.CodeMasterTheme
 import com.example.codemaster.ui.variables.VariablesStageActivity
@@ -30,8 +31,9 @@ class MainActivity : ComponentActivity() {
                         startActivity(intent)
                     },
                     onStageSelected = { stage ->
-                        if (stage.id == 1) {
-                            startActivity(Intent(this, VariablesStageActivity::class.java))
+                        when (stage.id) {
+                            1 -> startActivity(Intent(this, VariablesStageActivity::class.java))
+                            2 -> startActivity(Intent(this, ConditionalsStageActivity::class.java))
                         }
                     }
                 )
