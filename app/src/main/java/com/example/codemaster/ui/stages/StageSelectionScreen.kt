@@ -119,7 +119,7 @@ fun StageSelectionScreen(
                 StageMapSection(
                     stages = stages,
                     onStageClick = { stage ->
-                        if (stage.id == 1 && onStageSelected != null) {
+                        if (stage.isUnlocked && onStageSelected != null) {
                             onStageSelected(stage)
                         } else {
                             val message = if (stage.isUnlocked) {
