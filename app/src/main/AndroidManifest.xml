@@ -48,6 +48,11 @@
             android:exported="false"
             android:label="@string/app_name"
             android:theme="@style/Theme.CodeMaster" />
+        <activity
+            android:name=".ui.functions.FunctionsStageActivity"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.CodeMaster" />
     </application>
 
 </manifest>

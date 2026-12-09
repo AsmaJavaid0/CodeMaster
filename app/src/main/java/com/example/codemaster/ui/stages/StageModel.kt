@@ -50,6 +50,6 @@ fun defaultStages(): List<Stage> = listOf(
         title = "Functions",
         drawableRes = R.drawable.car,
         isCompleted = false,
-        isUnlocked = false
+        isUnlocked = true
     )
 )
