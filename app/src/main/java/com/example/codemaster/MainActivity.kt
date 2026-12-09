@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import com.example.codemaster.data.local.AuthSessionStore
 import com.example.codemaster.ui.auth.SignInActivity
 import com.example.codemaster.ui.conditionals.ConditionalsStageActivity
+import com.example.codemaster.ui.functions.FunctionsStageActivity
 import com.example.codemaster.ui.stages.StageSelectionScreen
 import com.example.codemaster.ui.theme.CodeMasterTheme
 import com.example.codemaster.ui.variables.VariablesStageActivity
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
                         when (stage.id) {
                             1 -> startActivity(Intent(this, VariablesStageActivity::class.java))
                             2 -> startActivity(Intent(this, ConditionalsStageActivity::class.java))
+                            4 -> startActivity(Intent(this, FunctionsStageActivity::class.java))
                         }
                     }
                 )
