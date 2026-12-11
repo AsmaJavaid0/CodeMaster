@@ -1,18 +1,37 @@
 package com.example.codemaster.ui.variables
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +40,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,9 +49,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -43,7 +66,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -56,14 +78,14 @@ val VariablesCoral = Color(0xFFFF6868)
 val VariablesNavyText = Color(0xFF192C50)
 
 /**
- * Top bar with Home button, "Variables" title, "Stage 1 of 5" label,
- * and a 5-segment progress indicator with the first segment highlighted.
+ * Top bar with Home button, "Variables" title, "Stage X of Y" label,
+ * and a 5-segment horizontal progress indicator.
  */
 @Composable
 fun VariablesTopBar(
     onHomeClick: () -> Unit,
     currentStage: Int = 1,
-    totalStages: Int = 5,
+    totalStages: Int = 4,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -139,31 +161,54 @@ fun VariablesTopBar(
 }
 
 /**
- * Light-blue intro card explaining the storage-box analogy with a small robot mascot
- * and speech bubble.
+ * Compact mission header paired with an interactive, floaty robot mascot.
+ * Tapping the robot opens the centered scroll dialog over a blurred background.
  */
 @Composable
-fun IntroMascotCard(modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = VariablesLightBlueBg,
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 4.dp,
-                shape = RoundedCornerShape(22.dp),
-                ambientColor = Color(0x1A4A90E2),
-                spotColor = Color(0x1A4A90E2)
-            )
-            .border(1.dp, Color(0xFFD7E7FC), RoundedCornerShape(22.dp))
+fun InteractiveRobotHeader(
+    missionTitle: String = "Your Mission",
+    missionSubtitle: String,
+    isScrollOpen: Boolean,
+    onToggleScroll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "robotFloat")
+    val floatOffsetY by infiniteTransition.animateFloat(
+        initialValue = -4f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "floatY"
+    )
+    val tiltAngle by infiniteTransition.animateFloat(
+        initialValue = -3f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tilt"
+    )
+    val badgeScale by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "badgePulse"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "The Storage Boxes!",
+                text = missionTitle,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp,
@@ -172,48 +217,150 @@ fun IntroMascotCard(modifier: Modifier = Modifier) {
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Learn how variables store information.",
+                text = missionSubtitle,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     color = VariablesNavyText.copy(alpha = 0.78f),
-                    fontSize = 14.sp
+                    fontSize = 13.5.sp
                 )
             )
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                RobotMascotIllustration(modifier = Modifier.size(56.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(
-                        topStart = 4.dp,
-                        topEnd = 16.dp,
-                        bottomEnd = 16.dp,
-                        bottomStart = 16.dp
-                    ),
-                    color = Color.White,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleScroll
+            )
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                RobotMascotIllustration(
                     modifier = Modifier
-                        .weight(1f)
-                        .border(1.dp, Color(0xFFDCE9FB), RoundedCornerShape(
-                            topStart = 4.dp,
-                            topEnd = 16.dp,
-                            bottomEnd = 16.dp,
-                            bottomStart = 16.dp
-                        ))
+                        .size(64.dp)
+                        .offset(y = floatOffsetY.dp)
+                        .rotate(tiltAngle)
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isScrollOpen) VariablesPrimaryBlue else VariablesYellow,
+                    modifier = Modifier
+                        .scale(if (isScrollOpen) 1f else badgeScale)
+                        .shadow(3.dp, RoundedCornerShape(50))
+                        .border(1.dp, Color.White, RoundedCornerShape(50))
                 ) {
                     Text(
-                        text = "\"A variable is like a box. It has a name and stores something inside!\"",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = VariablesNavyText,
-                            fontWeight = FontWeight.Medium,
-                            lineHeight = 18.sp,
-                            fontSize = 12.5.sp
-                        ),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        text = if (isScrollOpen) "Open" else "Tap me!",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isScrollOpen) Color.White else VariablesNavyText,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Centered mini scroll dialog displayed over a blurred/dimmed activity overlay.
+ */
+@Composable
+fun ScrollExplanationOverlay(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(220)),
+        exit = fadeOut(animationSpec = tween(200))
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x66192C50))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(horizontal = 24.dp)
+        ) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = scaleIn(
+                    initialScale = 0.86f,
+                    animationSpec = tween(260, easing = FastOutSlowInEasing)
+                ) + fadeIn(),
+                exit = scaleOut(targetScale = 0.9f) + fadeOut()
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {} // Consume clicks inside the scroll card
+                        )
+                ) {
+                    // Top scroll roller
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.96f)
+                            .height(12.dp)
+                            .shadow(4.dp, RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(50))
+                            .background(VariablesPrimaryBlue)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = VariablesLightBlueBg,
+                        modifier = Modifier
+                            .fillMaxWidth(0.90f)
+                            .shadow(12.dp, RoundedCornerShape(6.dp))
+                            .border(1.5.dp, Color(0xFFD5E6FC), RoundedCornerShape(6.dp))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 16.dp)
+                        ) {
+                            content()
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Button(
+                                onClick = onDismiss,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = VariablesPrimaryBlue,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Got it!",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Bottom scroll roller
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.96f)
+                            .height(12.dp)
+                            .shadow(4.dp, RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(50))
+                            .background(VariablesPrimaryBlue)
                     )
                 }
             }
@@ -230,7 +377,6 @@ private fun RobotMascotIllustration(modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
 
-        // Antenna
         drawLine(
             color = VariablesPrimaryBlue,
             start = Offset(w * 0.5f, h * 0.10f),
@@ -239,11 +385,10 @@ private fun RobotMascotIllustration(modifier: Modifier = Modifier) {
         )
         drawCircle(
             color = VariablesYellow,
-            radius = w * 0.08f,
+            radius = w * 0.085f,
             center = Offset(w * 0.5f, h * 0.10f)
         )
 
-        // Ears
         drawCircle(
             color = VariablesPrimaryBlue,
             radius = w * 0.10f,
@@ -255,7 +400,6 @@ private fun RobotMascotIllustration(modifier: Modifier = Modifier) {
             center = Offset(w * 0.86f, h * 0.54f)
         )
 
-        // Head
         drawRoundRect(
             color = Color.White,
             topLeft = Offset(w * 0.16f, h * 0.24f),
@@ -267,10 +411,9 @@ private fun RobotMascotIllustration(modifier: Modifier = Modifier) {
             topLeft = Offset(w * 0.16f, h * 0.24f),
             size = Size(w * 0.68f, h * 0.62f),
             cornerRadius = CornerRadius(w * 0.18f, w * 0.18f),
-            style = Stroke(width = w * 0.05f)
+            style = Stroke(width = w * 0.055f)
         )
 
-        // Visor
         drawRoundRect(
             color = VariablesNavyText,
             topLeft = Offset(w * 0.26f, h * 0.36f),
@@ -278,166 +421,211 @@ private fun RobotMascotIllustration(modifier: Modifier = Modifier) {
             cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
         )
 
-        // Eyes
         drawCircle(
             color = Color(0xFF7CE8FF),
-            radius = w * 0.055f,
+            radius = w * 0.06f,
             center = Offset(w * 0.40f, h * 0.50f)
         )
         drawCircle(
             color = Color(0xFF7CE8FF),
-            radius = w * 0.055f,
+            radius = w * 0.06f,
             center = Offset(w * 0.60f, h * 0.50f)
         )
     }
 }
 
 /**
- * Labeled storage container acting as a drop target for a variable value.
+ * Reusable 3D-style colorful open storage box supporting multiple placed items
+ * sitting on top / peeking out of the open box mouth.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StorageBoxCard(
-    boxType: StorageBoxType,
-    placedCard: ValueCard?,
+fun OpenStorageBox(
+    label: String,
+    subtitle: String? = null,
+    baseContainerColor: Color,
+    baseAccentColor: Color,
     validationState: BoxValidationState,
     isHoveredTarget: Boolean,
-    onClearPlacedCard: () -> Unit,
+    isEmpty: Boolean,
+    placedContent: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val targetBorderColor = when {
-        isHoveredTarget -> VariablesPrimaryBlue
-        validationState == BoxValidationState.CORRECT -> VariablesGreen
-        validationState == BoxValidationState.INCORRECT -> VariablesCoral
-        else -> boxType.accentColor.copy(alpha = 0.6f)
-    }
-    val borderColor by animateColorAsState(targetValue = targetBorderColor, label = "boxBorder")
-
-    val targetContainerColor = when (validationState) {
-        BoxValidationState.CORRECT -> Color(0xFFEAF8EC)
-        BoxValidationState.INCORRECT -> Color(0xFFFFEFEF)
-        BoxValidationState.NEUTRAL -> boxType.containerColor
-    }
-    val containerColor by animateColorAsState(targetValue = targetContainerColor, label = "boxBg")
-
-    val scale by animateFloatAsState(
-        targetValue = if (isHoveredTarget || validationState == BoxValidationState.CORRECT) 1.03f else 1f,
-        label = "boxScale"
+    val activeAccent by animateColorAsState(
+        targetValue = when {
+            isHoveredTarget -> VariablesPrimaryBlue
+            validationState == BoxValidationState.CORRECT -> VariablesGreen
+            validationState == BoxValidationState.INCORRECT -> VariablesCoral
+            else -> baseAccentColor
+        },
+        label = "openBoxAccent"
     )
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = containerColor,
+    val boxFill by animateColorAsState(
+        targetValue = when (validationState) {
+            BoxValidationState.CORRECT -> Color(0xFFBCECCB)
+            BoxValidationState.INCORRECT -> Color(0xFFFFD5D5)
+            BoxValidationState.NEUTRAL -> baseContainerColor
+        },
+        label = "openBoxFill"
+    )
+
+    val scale by animateFloatAsState(
+        targetValue = when {
+            isHoveredTarget -> 1.04f
+            validationState == BoxValidationState.CORRECT -> 1.025f
+            else -> 1f
+        },
+        label = "openBoxScale"
+    )
+
+    Box(
+        contentAlignment = Alignment.BottomCenter,
         modifier = modifier
             .scale(scale)
-            .shadow(
-                elevation = if (isHoveredTarget) 8.dp else 3.dp,
-                shape = RoundedCornerShape(20.dp)
-            )
-            .border(
-                width = if (isHoveredTarget || validationState != BoxValidationState.NEUTRAL) 2.5.dp else 1.5.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(20.dp)
-            )
+            .defaultMinSize(minHeight = 166.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Open box flaps + shaded hollow interior drawn behind the peeking items
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .height(142.dp)
+                .align(Alignment.BottomCenter)
         ) {
-            StorageBoxIllustration(
-                accentColor = when (validationState) {
-                    BoxValidationState.CORRECT -> VariablesGreen
-                    BoxValidationState.INCORRECT -> VariablesCoral
-                    BoxValidationState.NEUTRAL -> boxType.accentColor
-                },
-                modifier = Modifier.size(44.dp)
-            )
+            val w = size.width
+            val h = size.height
+            val mouthTop = h * 0.06f
+            val mouthBottom = h * 0.30f
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Variable name tag
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color.White,
-                modifier = Modifier.border(
-                    width = 1.dp,
-                    color = boxType.accentColor.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(8.dp)
-                )
-            ) {
-                Text(
-                    text = boxType.variableName,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp,
-                    color = VariablesNavyText,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                )
+            val interiorPath = Path().apply {
+                moveTo(w * 0.12f, mouthBottom)
+                lineTo(w * 0.20f, mouthTop)
+                lineTo(w * 0.80f, mouthTop)
+                lineTo(w * 0.88f, mouthBottom)
+                close()
             }
+            drawPath(path = interiorPath, color = activeAccent.copy(alpha = 0.32f))
 
-            Spacer(modifier = Modifier.height(10.dp))
+            val leftFlap = Path().apply {
+                moveTo(w * 0.12f, mouthBottom)
+                lineTo(w * 0.02f, mouthTop + h * 0.06f)
+                lineTo(w * 0.14f, mouthTop - h * 0.02f)
+                lineTo(w * 0.20f, mouthTop)
+                close()
+            }
+            drawPath(leftFlap, color = boxFill)
+            drawPath(leftFlap, color = activeAccent, style = Stroke(width = 1.8.dp.toPx()))
 
-            // Drop slot area
+            val rightFlap = Path().apply {
+                moveTo(w * 0.88f, mouthBottom)
+                lineTo(w * 0.98f, mouthTop + h * 0.06f)
+                lineTo(w * 0.86f, mouthTop - h * 0.02f)
+                lineTo(w * 0.80f, mouthTop)
+                close()
+            }
+            drawPath(rightFlap, color = boxFill)
+            drawPath(rightFlap, color = activeAccent, style = Stroke(width = 1.8.dp.toPx()))
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            // Top open mouth where placed items sit peeking out
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.85f))
-                    .then(
-                        if (placedCard == null) {
-                            Modifier
-                        } else {
-                            Modifier.clickable { onClearPlacedCard() }
-                        }
-                    )
+                    .fillMaxWidth(0.84f)
+                    .defaultMinSize(minHeight = 68.dp)
+                    .padding(top = 6.dp, bottom = 4.dp)
             ) {
-                if (placedCard == null) {
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        drawRoundRect(
-                            color = borderColor.copy(alpha = 0.65f),
-                            cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                            style = Stroke(
-                                width = 1.5.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                if (isEmpty) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth(0.88f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.85f))
+                    ) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            drawRoundRect(
+                                color = activeAccent.copy(alpha = if (isHoveredTarget) 0.95f else 0.55f),
+                                cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                                style = Stroke(
+                                    width = 1.6.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                                )
                             )
+                        }
+                        Text(
+                            text = if (isHoveredTarget) "Drop in!" else "Drop values here",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = VariablesNavyText.copy(alpha = 0.55f),
+                            textAlign = TextAlign.Center
                         )
                     }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        placedContent()
+                    }
+                }
+            }
+
+            // Front 3D box face with pinned label sticker
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .height(82.dp)
+                    .shadow(
+                        5.dp,
+                        RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp, topStart = 6.dp, topEnd = 6.dp)
+                    )
+                    .clip(
+                        RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp, topStart = 6.dp, topEnd = 6.dp)
+                    )
+                    .background(boxFill)
+                    .border(
+                        width = 2.2.dp,
+                        color = activeAccent,
+                        shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp, topStart = 6.dp, topEnd = 6.dp)
+                    )
+                    .padding(horizontal = 8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White,
+                    modifier = Modifier
+                        .shadow(2.dp, RoundedCornerShape(10.dp))
+                        .border(1.4.dp, activeAccent.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                ) {
                     Text(
-                        text = if (isHoveredTarget) "Drop!" else "Drop here",
+                        text = label,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = VariablesNavyText,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+
+                if (subtitle != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = subtitle,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = VariablesNavyText.copy(alpha = 0.45f)
+                        color = VariablesNavyText.copy(alpha = 0.78f),
+                        maxLines = 1
                     )
-                } else {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp)
-                    ) {
-                        Text(
-                            text = placedCard.label,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = VariablesNavyText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Remove value",
-                            tint = VariablesNavyText.copy(alpha = 0.5f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
                 }
             }
         }
@@ -445,91 +633,81 @@ fun StorageBoxCard(
 }
 
 /**
- * Simple flat 2D open storage box illustration drawn with Compose Canvas.
- */
-@Composable
-private fun StorageBoxIllustration(
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-
-        // Left & right open flaps
-        val leftFlap = Path().apply {
-            moveTo(w * 0.16f, h * 0.34f)
-            lineTo(w * 0.06f, h * 0.18f)
-            lineTo(w * 0.46f, h * 0.18f)
-            lineTo(w * 0.50f, h * 0.34f)
-            close()
-        }
-        val rightFlap = Path().apply {
-            moveTo(w * 0.50f, h * 0.34f)
-            lineTo(w * 0.54f, h * 0.18f)
-            lineTo(w * 0.94f, h * 0.18f)
-            lineTo(w * 0.84f, h * 0.34f)
-            close()
-        }
-        drawPath(leftFlap, color = accentColor.copy(alpha = 0.55f))
-        drawPath(rightFlap, color = accentColor.copy(alpha = 0.72f))
-
-        // Main box body
-        drawRoundRect(
-            color = accentColor,
-            topLeft = Offset(w * 0.14f, h * 0.34f),
-            size = Size(w * 0.72f, h * 0.54f),
-            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
-        )
-
-        // Front label strip
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.88f),
-            topLeft = Offset(w * 0.28f, h * 0.52f),
-            size = Size(w * 0.44f, h * 0.16f),
-            cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-        )
-    }
-}
-
-/**
- * Rounded value card chip that matches the app's color palette.
+ * Rounded value card chip that matches the app's color palette and supports
+ * placed-in-box styling (validation border + optional remove tap).
  */
 @Composable
 fun ValueCardChip(
     card: ValueCard,
     isDragging: Boolean = false,
+    validationState: BoxValidationState = BoxValidationState.NEUTRAL,
+    showRemoveHint: Boolean = false,
+    onRemoveClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val chipColor = when (card.category) {
+    val baseFill = when (card.category) {
         ValueCategory.NAME -> Color(0xFFEAF3FF)
         ValueCategory.AGE -> Color(0xFFF3EDFE)
         ValueCategory.SCORE -> Color(0xFFFFF5D6)
     }
-    val borderColor = when (card.category) {
+    val fill = when (validationState) {
+        BoxValidationState.CORRECT -> Color(0xFFE2F5E5)
+        BoxValidationState.INCORRECT -> Color(0xFFFFE5E5)
+        BoxValidationState.NEUTRAL -> baseFill
+    }
+    val baseBorder = when (card.category) {
         ValueCategory.NAME -> VariablesPrimaryBlue.copy(alpha = 0.55f)
         ValueCategory.AGE -> Color(0xFF9C7CE8).copy(alpha = 0.55f)
         ValueCategory.SCORE -> Color(0xFFE0A82E).copy(alpha = 0.65f)
     }
+    val border = when (validationState) {
+        BoxValidationState.CORRECT -> VariablesGreen
+        BoxValidationState.INCORRECT -> VariablesCoral
+        BoxValidationState.NEUTRAL -> baseBorder
+    }
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = chipColor,
+        shape = RoundedCornerShape(12.dp),
+        color = fill,
         modifier = modifier
             .shadow(
                 elevation = if (isDragging) 12.dp else 2.dp,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(12.dp)
             )
-            .border(1.5.dp, borderColor, RoundedCornerShape(14.dp))
+            .border(
+                width = if (validationState != BoxValidationState.NEUTRAL) 2.dp else 1.5.dp,
+                color = border,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .then(
+                if (onRemoveClick != null) Modifier.clickable { onRemoveClick() } else Modifier
+            )
     ) {
-        Text(
-            text = card.label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                color = VariablesNavyText
-            ),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(
+                horizontal = if (showRemoveHint) 9.dp else 15.dp,
+                vertical = if (showRemoveHint) 6.dp else 9.dp
+            )
+        ) {
+            Text(
+                text = card.label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (showRemoveHint) 13.sp else 15.sp,
+                    color = VariablesNavyText
+                )
+            )
+            if (showRemoveHint) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Remove",
+                    tint = VariablesNavyText.copy(alpha = 0.5f),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
     }
 }
