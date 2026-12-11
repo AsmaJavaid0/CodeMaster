@@ -43,7 +43,7 @@ fun defaultStages(): List<Stage> = listOf(
         title = "Loops",
         drawableRes = R.drawable.loop,
         isCompleted = false,
-        isUnlocked = false
+        isUnlocked = true
     ),
     Stage(
         id = 4,
