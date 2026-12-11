@@ -9,7 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -43,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -68,67 +69,94 @@ import kotlin.math.roundToInt
 
 /**
  * Interactive Stage 1 screen teaching programming variables using the storage-box analogy.
+ * Each box holds multiple matching values (e.g., Ali, Sara, Hadi, liza inside "name").
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VariablesStageScreen(
     onHomeClick: () -> Unit = {},
+    onContinueToStage2: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var availableCards by remember { mutableStateOf(defaultValueCards()) }
-    val placedCards = remember { mutableStateMapOf<StorageBoxType, ValueCard?>() }
+    val boxPlacements = remember {
+        mutableStateMapOf<StorageBoxType, List<ValueCard>>().apply {
+            StorageBoxType.entries.forEach { put(it, emptyList()) }
+        }
+    }
     val validationStates = remember { mutableStateMapOf<StorageBoxType, BoxValidationState>() }
 
+    var hasCheckedAnswers by remember { mutableStateOf(false) }
     var isAllCorrect by remember { mutableStateOf(false) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var showStage2Placeholder by remember { mutableStateOf(false) }
+    var isScrollOpen by remember { mutableStateOf(false) }
 
     // Drag-and-drop tracking in root coordinates
     var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
     val boxBoundsInRoot = remember { mutableStateMapOf<StorageBoxType, Rect>() }
     var activeDragCard by remember { mutableStateOf<ValueCard?>(null) }
+    var dragSourceBox by remember { mutableStateOf<StorageBoxType?>(null) }
     var dragCardTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
     var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
     var hoveredBox by remember { mutableStateOf<StorageBoxType?>(null) }
 
     fun clearValidationFeedback() {
+        hasCheckedAnswers = false
         validationStates.clear()
         feedbackMessage = null
         isAllCorrect = false
     }
 
-    fun placeCardInBox(card: ValueCard, targetBox: StorageBoxType) {
-        val previous = placedCards[targetBox]
-        val updatedAvailable = availableCards.toMutableList()
-        updatedAvailable.removeAll { it.id == card.id }
-        if (previous != null) {
-            updatedAvailable.add(previous)
+    fun moveCardToBox(card: ValueCard, sourceBox: StorageBoxType?, targetBox: StorageBoxType) {
+        if (sourceBox == targetBox) return
+
+        if (sourceBox == null) {
+            availableCards = availableCards.filterNot { it.id == card.id }
+        } else {
+            boxPlacements[sourceBox] = boxPlacements[sourceBox].orEmpty().filterNot { it.id == card.id }
         }
-        availableCards = updatedAvailable.sortedBy { it.id }
-        placedCards[targetBox] = card
+
+        val currentTarget = boxPlacements[targetBox].orEmpty()
+        if (currentTarget.none { it.id == card.id }) {
+            boxPlacements[targetBox] = currentTarget + card
+        }
         clearValidationFeedback()
     }
 
-    fun returnCardFromBox(boxType: StorageBoxType) {
-        val removed = placedCards.remove(boxType) ?: return
-        availableCards = (availableCards + removed).sortedBy { it.id }
+    fun returnCardFromBox(card: ValueCard, sourceBox: StorageBoxType) {
+        boxPlacements[sourceBox] = boxPlacements[sourceBox].orEmpty().filterNot { it.id == card.id }
+        if (availableCards.none { it.id == card.id }) {
+            availableCards = (availableCards + card).sortedBy { it.id }
+        }
         clearValidationFeedback()
     }
 
     fun checkAnswers() {
-        var allCorrect = true
+        hasCheckedAnswers = true
+        val totalPlaced = StorageBoxType.entries.sumOf { boxPlacements[it].orEmpty().size }
+        var allBoxesValid = totalPlaced == defaultValueCards().size
+
         StorageBoxType.entries.forEach { box ->
-            val placed = placedCards[box]
-            val isBoxCorrect = placed != null && placed.category == box.expectedCategory
-            validationStates[box] = if (isBoxCorrect) {
-                BoxValidationState.CORRECT
-            } else {
-                allCorrect = false
-                BoxValidationState.INCORRECT
+            val cards = boxPlacements[box].orEmpty()
+            val expectedCount = defaultValueCards().count { it.category == box.expectedCategory }
+            val hasWrongCard = cards.any { it.category != box.expectedCategory }
+            val isBoxCompleteAndCorrect = !hasWrongCard && cards.size == expectedCount
+
+            if (!isBoxCompleteAndCorrect) {
+                allBoxesValid = false
+            }
+
+            validationStates[box] = when {
+                hasWrongCard -> BoxValidationState.INCORRECT
+                isBoxCompleteAndCorrect -> BoxValidationState.CORRECT
+                cards.isEmpty() -> BoxValidationState.INCORRECT
+                else -> BoxValidationState.NEUTRAL
             }
         }
-        isAllCorrect = allCorrect
-        feedbackMessage = if (allCorrect) {
+
+        isAllCorrect = allBoxesValid
+        feedbackMessage = if (allBoxesValid) {
             "Excellent! You understand variables!"
         } else {
             "Not quite! Try again."
@@ -136,9 +164,104 @@ fun VariablesStageScreen(
     }
 
     fun resetGame() {
-        placedCards.clear()
+        StorageBoxType.entries.forEach { boxPlacements[it] = emptyList() }
         availableCards = defaultValueCards()
         clearValidationFeedback()
+    }
+
+    @Composable
+    fun DraggableCardInArea(
+        card: ValueCard,
+        sourceBox: StorageBoxType?,
+        chipValidationState: BoxValidationState
+    ) {
+        key(card.id, sourceBox) {
+            var chipTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+            val isBeingDragged = activeDragCard?.id == card.id
+
+            ValueCardChip(
+                card = card,
+                validationState = chipValidationState,
+                showRemoveHint = sourceBox != null,
+                onRemoveClick = if (sourceBox != null) {
+                    { returnCardFromBox(card, sourceBox) }
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .alpha(if (isBeingDragged) 0.25f else 1f)
+                    .onGloballyPositioned { coords ->
+                        chipTopLeftInRoot = coords.positionInRoot()
+                    }
+                    .pointerInput(card.id, sourceBox) {
+                        detectDragGestures(
+                            onDragStart = { localOffset ->
+                                activeDragCard = card
+                                dragSourceBox = sourceBox
+                                dragCardTopLeftInRoot = chipTopLeftInRoot
+                                dragPointerInRoot = chipTopLeftInRoot + localOffset
+                                hoveredBox = boxBoundsInRoot.entries
+                                    .firstOrNull { (_, rect) -> rect.contains(dragPointerInRoot) }
+                                    ?.key
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragCardTopLeftInRoot += dragAmount
+                                dragPointerInRoot += dragAmount
+                                hoveredBox = boxBoundsInRoot.entries
+                                    .firstOrNull { (_, rect) -> rect.contains(dragPointerInRoot) }
+                                    ?.key
+                            },
+                            onDragEnd = {
+                                val target = hoveredBox
+                                if (target != null) {
+                                    moveCardToBox(card, dragSourceBox, target)
+                                }
+                                activeDragCard = null
+                                dragSourceBox = null
+                                hoveredBox = null
+                            },
+                            onDragCancel = {
+                                activeDragCard = null
+                                dragSourceBox = null
+                                hoveredBox = null
+                            }
+                        )
+                    }
+            )
+        }
+    }
+
+    @Composable
+    fun Stage1Box(boxType: StorageBoxType, boxModifier: Modifier = Modifier) {
+        val placed = boxPlacements[boxType].orEmpty()
+        OpenStorageBox(
+            label = boxType.variableName,
+            baseContainerColor = boxType.containerColor,
+            baseAccentColor = boxType.accentColor,
+            validationState = validationStates[boxType] ?: BoxValidationState.NEUTRAL,
+            isHoveredTarget = hoveredBox == boxType,
+            isEmpty = placed.isEmpty(),
+            placedContent = {
+                placed.forEach { card ->
+                    val chipState = if (!hasCheckedAnswers) {
+                        BoxValidationState.NEUTRAL
+                    } else if (card.category == boxType.expectedCategory) {
+                        BoxValidationState.CORRECT
+                    } else {
+                        BoxValidationState.INCORRECT
+                    }
+                    DraggableCardInArea(
+                        card = card,
+                        sourceBox = boxType,
+                        chipValidationState = chipState
+                    )
+                }
+            },
+            modifier = boxModifier.onGloballyPositioned { coords ->
+                boxBoundsInRoot[boxType] = coords.boundsInRoot()
+            }
+        )
     }
 
     Box(
@@ -151,7 +274,10 @@ fun VariablesStageScreen(
             containerColor = Color.White,
             topBar = {
                 VariablesTopBar(onHomeClick = onHomeClick)
-            }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isScrollOpen) Modifier.blur(10.dp) else Modifier)
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -160,74 +286,33 @@ fun VariablesStageScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                IntroMascotCard()
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Text(
-                    text = "Your Mission",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 17.sp,
-                        color = VariablesNavyText
-                    )
+                InteractiveRobotHeader(
+                    missionSubtitle = "Sort all values into their matching storage boxes!",
+                    isScrollOpen = isScrollOpen,
+                    onToggleScroll = { isScrollOpen = !isScrollOpen }
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Drag each value into its matching storage box.",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = VariablesNavyText.copy(alpha = 0.78f),
-                        fontSize = 14.sp
-                    )
-                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // 2 + 1 layout so up to 4 values fit comfortably inside each open box
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Stage1Box(boxType = StorageBoxType.NAME, boxModifier = Modifier.weight(1f))
+                    Stage1Box(boxType = StorageBoxType.AGE, boxModifier = Modifier.weight(1f))
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Three storage boxes (horizontal row on normal phones, wraps on very narrow screens)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val useHorizontalRow = maxWidth >= 300.dp
-                    if (useHorizontalRow) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            StorageBoxType.entries.forEach { boxType ->
-                                StorageBoxCard(
-                                    boxType = boxType,
-                                    placedCard = placedCards[boxType],
-                                    validationState = validationStates[boxType] ?: BoxValidationState.NEUTRAL,
-                                    isHoveredTarget = hoveredBox == boxType,
-                                    onClearPlacedCard = { returnCardFromBox(boxType) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .onGloballyPositioned { coords ->
-                                            boxBoundsInRoot[boxType] = coords.boundsInRoot()
-                                        }
-                                )
-                            }
-                        }
-                    } else {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            StorageBoxType.entries.forEach { boxType ->
-                                StorageBoxCard(
-                                    boxType = boxType,
-                                    placedCard = placedCards[boxType],
-                                    validationState = validationStates[boxType] ?: BoxValidationState.NEUTRAL,
-                                    isHoveredTarget = hoveredBox == boxType,
-                                    onClearPlacedCard = { returnCardFromBox(boxType) },
-                                    modifier = Modifier
-                                        .width(136.dp)
-                                        .onGloballyPositioned { coords ->
-                                            boxBoundsInRoot[boxType] = coords.boundsInRoot()
-                                        }
-                                )
-                            }
-                        }
-                    }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Stage1Box(
+                        boxType = StorageBoxType.SCORE,
+                        boxModifier = Modifier.fillMaxWidth(0.56f)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -250,64 +335,36 @@ fun VariablesStageScreen(
                         .fillMaxWidth()
                         .border(1.dp, Color(0xFFE0ECFC), RoundedCornerShape(18.dp))
                 ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
-                    ) {
-                        availableCards.forEach { card ->
-                            var chipTopLeftInRoot by remember(card.id) { mutableStateOf(Offset.Zero) }
-                            val isBeingDragged = activeDragCard?.id == card.id
-
-                            ValueCardChip(
-                                card = card,
-                                modifier = Modifier
-                                    .alpha(if (isBeingDragged) 0.25f else 1f)
-                                    .onGloballyPositioned { coords ->
-                                        chipTopLeftInRoot = coords.positionInRoot()
-                                    }
-                                    .pointerInput(card.id) {
-                                        detectDragGestures(
-                                            onDragStart = { localOffset ->
-                                                activeDragCard = card
-                                                dragCardTopLeftInRoot = chipTopLeftInRoot
-                                                dragPointerInRoot = chipTopLeftInRoot + localOffset
-                                                hoveredBox = boxBoundsInRoot.entries
-                                                    .firstOrNull { (_, rect) -> rect.contains(dragPointerInRoot) }
-                                                    ?.key
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragCardTopLeftInRoot += dragAmount
-                                                dragPointerInRoot += dragAmount
-                                                hoveredBox = boxBoundsInRoot.entries
-                                                    .firstOrNull { (_, rect) -> rect.contains(dragPointerInRoot) }
-                                                    ?.key
-                                            },
-                                            onDragEnd = {
-                                                val target = hoveredBox
-                                                if (target != null) {
-                                                    placeCardInBox(card, target)
-                                                }
-                                                activeDragCard = null
-                                                hoveredBox = null
-                                            },
-                                            onDragCancel = {
-                                                activeDragCard = null
-                                                hoveredBox = null
-                                            }
-                                        )
-                                    }
-                            )
+                    if (availableCards.isEmpty()) {
+                        Text(
+                            text = "All values placed! Tap Run to check your boxes.",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = VariablesNavyText.copy(alpha = 0.65f),
+                                fontWeight = FontWeight.Medium
+                            ),
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
+                            availableCards.forEach { card ->
+                                DraggableCardInArea(
+                                    card = card,
+                                    sourceBox = null,
+                                    chipValidationState = BoxValidationState.NEUTRAL
+                                )
+                            }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Feedback banner (success or retry)
                 AnimatedVisibility(
                     visible = feedbackMessage != null,
                     enter = fadeIn() + scaleIn(initialScale = 0.94f),
@@ -345,7 +402,6 @@ fun VariablesStageScreen(
                     }
                 }
 
-                // Controls: Run & Reset (wrap cleanly on very small screens)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -398,14 +454,19 @@ fun VariablesStageScreen(
                     }
                 }
 
-                // Continue button appears only when all three answers are correct
                 AnimatedVisibility(
                     visible = isAllCorrect,
                     enter = fadeIn() + scaleIn(initialScale = 0.94f),
                     exit = fadeOut()
                 ) {
                     Button(
-                        onClick = { showStage2Placeholder = true },
+                        onClick = {
+                            if (onContinueToStage2 != null) {
+                                onContinueToStage2()
+                            } else {
+                                showStage2Placeholder = true
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = VariablesPrimaryBlue,
                             contentColor = Color.White
@@ -430,6 +491,48 @@ fun VariablesStageScreen(
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+
+        // Centered mini scroll dialog over blurred background
+        ScrollExplanationOverlay(
+            visible = isScrollOpen,
+            onDismiss = { isScrollOpen = false }
+        ) {
+            Text(
+                text = "The Storage Boxes!",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
+                    color = VariablesNavyText
+                )
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = "Learn how variables store information.",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = VariablesNavyText.copy(alpha = 0.78f),
+                    fontSize = 13.sp
+                )
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color(0xFFDCE9FB), RoundedCornerShape(12.dp))
+            ) {
+                Text(
+                    text = "\"A variable is like a box. It has a name and stores something inside!\"",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = VariablesNavyText,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 18.sp,
+                        fontSize = 13.sp
+                    ),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
             }
         }
 

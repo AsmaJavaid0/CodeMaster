@@ -1,5 +1,6 @@
 package com.example.codemaster.ui.variables
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,7 +17,10 @@ class VariablesStageActivity : ComponentActivity() {
         setContent {
             CodeMasterTheme(dynamicColor = false) {
                 VariablesStageScreen(
-                    onHomeClick = { finish() }
+                    onHomeClick = { finish() },
+                    onContinueToStage2 = {
+                        startActivity(Intent(this, DataTypesStageActivity::class.java))
+                    }
                 )
             }
         }

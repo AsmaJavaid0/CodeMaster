@@ -72,5 +72,5 @@ fun defaultValueCards(): List<ValueCard> = listOf(
     ValueCard(id = 8, label = "9", category = ValueCategory.AGE),
     ValueCard(id = 9, label = "500", category = ValueCategory.SCORE),
     ValueCard(id = 10, label = "1000", category = ValueCategory.SCORE),
-    ValueCard(id = 11, label = "500", category = ValueCategory.SCORE)
+    ValueCard(id = 11, label = "50", category = ValueCategory.SCORE)
 )
